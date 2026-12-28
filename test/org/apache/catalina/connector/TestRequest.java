@@ -52,7 +52,9 @@ import org.apache.catalina.startup.SimpleHttpClient;
 import org.apache.catalina.startup.TesterMapRealm;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.startup.TomcatBaseTest;
+import org.apache.tomcat.unittest.TesterContext;
 import org.apache.tomcat.unittest.TesterRequest;
+import org.apache.tomcat.unittest.TesterServletContext;
 import org.apache.tomcat.util.buf.ByteChunk;
 import org.apache.tomcat.util.buf.EncodedSolidusHandling;
 import org.apache.tomcat.util.buf.StringUtils;
@@ -923,6 +925,36 @@ public class TestRequest extends TomcatBaseTest {
             count++;
         }
         return count;
+    }
+
+    /*
+     * A long run of slashes after a dot segment must not make deriving the context path O(n^2).
+     */
+    @Test(timeout = 30000)
+    public void testGetContextPathEncodedManySlashes() {
+        StringBuilder sb = new StringBuilder("/x/..");
+        for (int i = 0; i < 100000; i++) {
+            sb.append('/');
+        }
+        sb.append("examples/async");
+        String uri = sb.toString();
+
+        TesterContext context = new TesterContext();
+        context.setServletContext(new TesterServletContext() {
+            @Override
+            public String getContextPath() {
+                return "/examples";
+            }
+        });
+
+        org.apache.coyote.Request coyoteRequest = new org.apache.coyote.Request();
+        coyoteRequest.requestURI().setString(uri);
+        Request request = new Request(new Connector());
+        request.setCoyoteRequest(coyoteRequest);
+        request.getMappingData().context = context;
+        request.getMappingData().contextSlashCount = 1;
+
+        Assert.assertEquals(uri.substring(0, uri.length() - "/async".length()), request.getContextPath());
     }
 
     @Test
